@@ -12,11 +12,32 @@ session's workflow.
 
 ## Step 1 — Fetch the Discogs track list
 
-1. Fetch the release URL with `gsk crawler <url>` (or any server-side fetch). Discogs
-   pages render server-side, so a plain fetch returns the tracklist.
-2. Extract per side: track positions (A1, A2, B1...), titles, nominal durations, total
+1. Try one server-side fetch of the URL the user gave (`gsk crawler <url>` where
+   available, otherwise WebFetch), asking for every track's position, artist, title
+   and duration. Expect it to fail: Discogs often blocks automated fetches
+   (`client_error`/403) for pages and the API alike. Don't retry the same URL and
+   don't compose other Discogs URLs (an `api.discogs.com/...` address you build
+   yourself is refused as not allowlisted unless the user or a search result gave it).
+   The shell can't reach discogs.com either, so don't curl it.
+2. **On failure, use web search (in Claude, WebSearch with `mode: "extended"`)** —
+   search-result snippets carry the tracklist even when the page can't be fetched.
+   Run these together:
+   - `"<release title>" discogs tracklist` (title from the URL slug, de-hyphenated)
+   - `"<release title>" <label or catalog no.> <one or two artist/track names>` once
+     you have any of them — this pulls the `/release/<id>` page snippet, which has
+     A1/B1 positions; master-page snippets often list titles without positions.
+   - If a result gives a `discogs.com/release/<id>` or `api.discogs.com/...` link,
+     fetch that link once (search-provided links pass the allowlist).
+   Cross-check positions across snippets (e.g. one snippet shows A1–A3, another
+   B4–B6) and infer the per-side split only when the total count and known positions
+   make it unambiguous. Other catalogues (MusicBrainz, RateYourMusic, label/artist
+   pages) are acceptable secondary sources for durations.
+3. If no source gives durations, carry on: durations are only a weak check (see
+   below). Tell the user they're unverified and offer to compare if they paste them.
+   If you can't establish the track count per side, ask the user before splitting.
+4. Extract per side: track positions (A1, A2, B1...), titles, nominal durations, total
    nominal runtime. Pick the side matching the user's file (position prefixes or runtime).
-3. Note the expected **track count for that side** — this is a hard assertion later.
+5. Note the expected **track count for that side** — this is a hard assertion later.
    Discogs durations are often padded 5–15 s (submitter-timed); treat them as weak
    evidence, never as split points.
 
